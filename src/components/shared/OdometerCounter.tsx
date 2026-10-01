@@ -1,4 +1,6 @@
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, Divider } from '@mui/material';
+import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
+import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
 import type { TimeRange } from '../../types/Chart';
 
 interface OdometerCounterProps {
@@ -11,18 +13,20 @@ interface OdometerCounterProps {
   size?: 'compact' | 'large';
 }
 
-const MIN_INTEGER_DIGITS = 6;
-const DECIMAL_DIGITS = 2;
-const DIGIT_HEIGHT_EM = 1.35;
+const NAVY = '#00204a';
+const CYAN = '#1FB6D5';
+const MUTED = '#6b7280';
 
-const TIME_RANGE_LABELS: Record<TimeRange, string> = {
-  '5min': 'últimos 5 min',
-  '15min': 'últimos 15 min',
-  '30min': 'últimos 30 min',
-  '1h': 'última 1 hora',
-  '6h': 'últimas 6 horas',
-  '24h': 'últimas 24 horas',
-  '7d': 'últimos 7 dias',
+const DECIMAL_DIGITS = 2;
+
+const TIME_RANGE_SHORT_LABELS: Record<TimeRange, string> = {
+  '5min': '5 min',
+  '15min': '15 min',
+  '30min': '30 min',
+  '1h': '1h',
+  '6h': '6h',
+  '24h': '24h',
+  '7d': '7 dias',
 };
 
 const numberFormatter = new Intl.NumberFormat('pt-BR', {
@@ -39,66 +43,37 @@ const formatLastReading = (raw?: string | null): string | null => {
   return `${day}/${month}/${year} ${hour}:${minute}`;
 };
 
-const splitDigits = (value: number): { negative: boolean; integer: string[]; decimal: string[] } => {
-  const negative = value < 0;
-  const [intPart, decPart] = Math.abs(value).toFixed(DECIMAL_DIGITS).split('.');
-  return {
-    negative,
-    integer: intPart.padStart(MIN_INTEGER_DIGITS, '0').split(''),
-    decimal: (decPart ?? '').split(''),
-  };
-};
-
-interface RollingDigitProps {
-  digit: string;
-  variant: 'integer' | 'decimal';
-  fontSize: number;
-}
-
-const RollingDigit: React.FC<RollingDigitProps> = ({ digit, variant, fontSize }) => {
-  const n = Number(digit);
-  return (
-    <Box
-      sx={{
-        position: 'relative',
-        overflow: 'hidden',
-        height: `${DIGIT_HEIGHT_EM}em`,
-        width: '0.95em',
-        fontSize: `${fontSize}px`,
-        borderRadius: '3px',
-        bgcolor: variant === 'integer' ? '#1b1f24' : '#b71c1c',
-        color: '#ffffff',
-        boxShadow: 'inset 0 6px 6px -4px rgba(0,0,0,0.6), inset 0 -6px 6px -4px rgba(0,0,0,0.6)',
-        flexShrink: 0,
-      }}
-    >
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          transform: `translateY(-${n * DIGIT_HEIGHT_EM}em)`,
-          transition: 'transform 0.8s cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
-      >
-        {Array.from({ length: 10 }, (_, d) => (
-          <Box
-            key={d}
-            component="span"
-            sx={{
-              height: `${DIGIT_HEIGHT_EM}em`,
-              lineHeight: `${DIGIT_HEIGHT_EM}em`,
-              textAlign: 'center',
-              fontFamily: '"Roboto Mono", "Consolas", monospace',
-              fontWeight: 700,
-            }}
-          >
-            {d}
-          </Box>
-        ))}
-      </Box>
-    </Box>
-  );
-};
+/** Ícone de ondas (vazão), no estilo do card de referência */
+const WaveIcon: React.FC<{ size: number }> = ({ size }) => (
+  <Box
+    component="svg"
+    viewBox="0 0 32 28"
+    sx={{ width: size, height: size * 0.875, display: 'block', flexShrink: 0 }}
+    aria-hidden
+  >
+    <path
+      d="M2 8c3-3 6-3 9 0s6 3 9 0 6-3 9 0"
+      fill="none"
+      stroke={CYAN}
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+    <path
+      d="M2 14c3-3 6-3 9 0s6 3 9 0 6-3 9 0"
+      fill="none"
+      stroke={CYAN}
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+    <path
+      d="M2 20c3-3 6-3 9 0s6 3 9 0 6-3 9 0"
+      fill="none"
+      stroke={CYAN}
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+  </Box>
+);
 
 const OdometerCounter: React.FC<OdometerCounterProps> = ({
   value,
@@ -109,20 +84,17 @@ const OdometerCounter: React.FC<OdometerCounterProps> = ({
   lastReadingAt,
   size = 'compact',
 }) => {
-  const { negative, integer, decimal } = splitDigits(value);
-  const totalDigits = integer.length + decimal.length;
   const isLarge = size === 'large';
-
-  // Card compacto tem ~180px úteis: reduz a fonte quando o totalizador passa de 8 dígitos
-  const baseFontSize = isLarge ? 64 : 15;
-  const fontSize = totalDigits <= 8
-    ? baseFontSize
-    : Math.max(baseFontSize * 0.55, baseFontSize * (8 / totalDigits));
-  const gap = isLarge ? '6px' : '2px';
-
   const lastReading = formatLastReading(lastReadingAt);
-  const periodLabel = timeRange ? TIME_RANGE_LABELS[timeRange] : null;
-  const deltaText = periodDelta != null ? `+${numberFormatter.format(periodDelta)} ${unidade}` : '—';
+  const periodLabel = timeRange ? TIME_RANGE_SHORT_LABELS[timeRange] : null;
+  const hasDelta = periodDelta != null;
+  const formattedValue = numberFormatter.format(value);
+
+  // Fonte do valor: encolhe se o número for muito longo (totalizador grande)
+  const digitCount = formattedValue.replace(/[^\d]/g, '').length;
+  const valueFontSize = isLarge
+    ? digitCount > 8 ? '2.4rem' : '3.2rem'
+    : digitCount > 8 ? '0.95rem' : digitCount > 6 ? '1.15rem' : '1.35rem';
 
   return (
     <Box
@@ -133,80 +105,117 @@ const OdometerCounter: React.FC<OdometerCounterProps> = ({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: isLarge ? 3 : 1,
+        gap: isLarge ? 2 : 0.75,
+        px: isLarge ? 2 : 0.25,
       }}
     >
       <Typography
         sx={{
-          fontWeight: 600,
-          color: '#00204a',
-          fontSize: isLarge ? '1.4rem' : '0.75rem',
+          color: MUTED,
+          fontSize: isLarge ? '1rem' : '0.7rem',
+          fontWeight: 500,
           textAlign: 'center',
+          lineHeight: 1.3,
+          px: 0.5,
         }}
       >
         {metricaNome} ({unidade})
       </Typography>
 
       <Box
-        aria-label={`${numberFormatter.format(value)} ${unidade}`}
+        aria-label={`${formattedValue} ${unidade}`}
         sx={{
           display: 'flex',
           alignItems: 'center',
-          gap,
-          p: isLarge ? 1.5 : 0.5,
-          borderRadius: isLarge ? 2 : 1,
-          bgcolor: '#e9edf1',
-          border: '1px solid #c7ced6',
+          width: '100%',
+          maxWidth: isLarge ? 480 : '100%',
+          bgcolor: 'rgba(31, 182, 213, 0.08)',
+          borderRadius: isLarge ? 3 : 2,
+          px: isLarge ? 2.5 : 1,
+          py: isLarge ? 2 : 1,
+          gap: isLarge ? 2 : 1,
         }}
       >
-        {negative && (
-          <Typography sx={{ fontSize: `${fontSize}px`, fontWeight: 700, color: '#1b1f24' }}>-</Typography>
-        )}
-        {integer.map((digit, i) => (
-          <RollingDigit key={`i-${integer.length - i}`} digit={digit} variant="integer" fontSize={fontSize} />
-        ))}
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <WaveIcon size={isLarge ? 40 : 22} />
+        </Box>
+
+        <Divider
+          orientation="vertical"
+          flexItem
+          sx={{ borderColor: 'rgba(0, 0, 0, 0.12)', my: isLarge ? 0.5 : 0.25 }}
+        />
+
         <Box
           sx={{
-            width: isLarge ? 8 : 3,
-            height: isLarge ? 8 : 3,
-            borderRadius: '50%',
-            bgcolor: '#1b1f24',
-            alignSelf: 'flex-end',
-            mb: isLarge ? 1 : 0.25,
-            flexShrink: 0,
-          }}
-        />
-        {decimal.map((digit, i) => (
-          <RollingDigit key={`d-${i}`} digit={digit} variant="decimal" fontSize={fontSize} />
-        ))}
-        <Typography
-          sx={{
-            ml: isLarge ? 1.5 : 0.5,
-            fontWeight: 700,
-            color: '#00204a',
-            fontSize: isLarge ? '1.6rem' : '0.75rem',
-            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'baseline',
+            gap: 0.5,
+            flex: 1,
+            minWidth: 0,
+            justifyContent: 'center',
           }}
         >
-          {unidade}
-        </Typography>
+          <Typography
+            component="span"
+            sx={{
+              fontWeight: 700,
+              color: NAVY,
+              fontSize: valueFontSize,
+              lineHeight: 1.1,
+              fontVariantNumeric: 'tabular-nums',
+              letterSpacing: '-0.02em',
+            }}
+          >
+            {formattedValue}
+          </Typography>
+          <Typography
+            component="span"
+            sx={{
+              fontWeight: 500,
+              color: MUTED,
+              fontSize: isLarge ? '1.1rem' : '0.7rem',
+              lineHeight: 1.2,
+              flexShrink: 0,
+            }}
+          >
+            {unidade}
+          </Typography>
+        </Box>
       </Box>
 
-      <Box sx={{ textAlign: 'center' }}>
-        <Typography
-          variant="body2"
-          sx={{ color: '#00204a', fontWeight: 500, fontSize: isLarge ? '1.1rem' : '0.72rem' }}
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: isLarge ? 0.75 : 0.35 }}>
+        <Box
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.4,
+            color: hasDelta ? CYAN : MUTED,
+          }}
         >
-          Consumo{periodLabel ? ` (${periodLabel})` : ''}:{' '}
-          <span style={{ color: '#1FB6D5', fontWeight: 700 }}>{deltaText}</span>
-        </Typography>
-        {lastReading && (
+          {hasDelta && (
+            <TrendingUpRoundedIcon sx={{ fontSize: isLarge ? '1.1rem' : '0.8rem' }} />
+          )}
           <Typography
-            variant="body2"
-            sx={{ color: '#666', fontSize: isLarge ? '0.95rem' : '0.68rem', mt: 0.25 }}
+            component="span"
+            sx={{ fontSize: isLarge ? '0.95rem' : '0.68rem', fontWeight: 600, color: 'inherit', lineHeight: 1.3 }}
           >
-            Última leitura: {lastReading}
+            {hasDelta ? `+${numberFormatter.format(periodDelta)} ${unidade}` : 'Sem consumo'}
+            {periodLabel && (
+              <Box component="span" sx={{ fontWeight: 400, color: MUTED }}>
+                {` · ${periodLabel}`}
+              </Box>
+            )}
           </Typography>
+        </Box>
+
+        {lastReading && (
+          <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, color: MUTED }}>
+            <AccessTimeRoundedIcon sx={{ fontSize: isLarge ? '0.95rem' : '0.72rem' }} />
+            <Typography component="span" sx={{ fontSize: isLarge ? '0.85rem' : '0.64rem', color: 'inherit' }}>
+              {lastReading}
+            </Typography>
+          </Box>
         )}
       </Box>
     </Box>
