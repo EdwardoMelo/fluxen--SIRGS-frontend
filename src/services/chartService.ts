@@ -5,15 +5,15 @@ class ChartService {
   static endpoint = '/api/charts';
 
   /**
-   * Busca dados para gráfico de linha
+   * Busca dados para o contador acumulador (totalizador)
    */
-  static async getLineChartData(
+  static async getCounterChartData(
     id_equipamento: number,
     id_metrica: number,
-    timeRange: TimeRange = '5min'
+    timeRange: TimeRange = '24h'
   ): Promise<ChartData> {
     const response = await api.get(
-      `${this.endpoint}/line/${id_equipamento}/${id_metrica}`,
+      `${this.endpoint}/counter/${id_equipamento}/${id_metrica}`,
       { params: { timeRange } }
     );
     return response.data;

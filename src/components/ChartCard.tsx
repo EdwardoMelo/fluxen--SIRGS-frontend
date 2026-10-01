@@ -27,15 +27,13 @@ import {
   Chart as ChartJS,
   CategoryScale,
   LinearScale,
-  PointElement,
-  LineElement,
   BarElement,
   ArcElement,
   Title,
   Tooltip as ChartTooltip,
   Legend,
 } from 'chart.js';
-import { Line, Doughnut, Bar } from 'react-chartjs-2';
+import { Doughnut, Bar } from 'react-chartjs-2';
 import ChartService from '../services/chartService';
 import MetricaService from '../services/metricaService';
 import UsuarioEquipamentoDashboardService from '../services/usuarioEquipamentoDashboardService';
@@ -43,12 +41,11 @@ import type { ChartData, ChartType, TimeRange } from '../types/Chart';
 import type { Metrica } from '../types/Metrica';
 import type { DashboardChartBundleResponse } from '../types/DashboardChartBundle';
 import EquipamentoOnlineIndicator from './shared/EquipamentoOnlineIndicator';
+import OdometerCounter from './shared/OdometerCounter';
 
 ChartJS.register(
   CategoryScale,
   LinearScale,
-  PointElement,
-  LineElement,
   BarElement,
   ArcElement,
   Title,
@@ -129,8 +126,9 @@ const tipoGraficoToChartType = (id: number): ChartType => {
   switch (id) {
     case 1: return 'doughnut'; // rosca
     case 2: return 'bar'; // barras
-    case 3: return 'line'; // linha
-    default: return 'line';
+    case 3: return 'counter'; // linha (legado)
+    case 4: return 'counter'; // contador
+    default: return 'counter';
   }
 };
 
@@ -139,8 +137,17 @@ const chartTypeToTipoGraficoId = (chartType: ChartType): number => {
   switch (chartType) {
     case 'doughnut': return 1; // rosca
     case 'bar': return 2; // barras
-    case 'line': return 3; // linha
-    default: return 3;
+    case 'counter': return 4; // contador
+    default: return 4;
+  }
+};
+
+// Mesmo padrão de resolveTimeRangeForChart no backend (intervalo usado ao montar o bundle)
+const defaultTimeRangeForChartType = (chartType: ChartType): TimeRange => {
+  switch (chartType) {
+    case 'counter': return '24h';
+    case 'bar': return '1h';
+    default: return '5min';
   }
 };
 
@@ -156,10 +163,14 @@ const ChartCard: React.FC<ChartCardProps> = ({
   onChartBundleUpdated,
 }) => {
   const [chartType, setChartType] = useState<ChartType>(
-    initialTipoGraficoId ? tipoGraficoToChartType(initialTipoGraficoId) : 'line'
+    initialTipoGraficoId ? tipoGraficoToChartType(initialTipoGraficoId) : 'counter'
   );
   const [selectedMetric, setSelectedMetric] = useState<number | ''>(initialMetricId || '');
-  const [timeRange, setTimeRange] = useState<TimeRange>('5min');
+  const [timeRange, setTimeRange] = useState<TimeRange>(() =>
+    defaultTimeRangeForChartType(
+      initialTipoGraficoId ? tipoGraficoToChartType(initialTipoGraficoId) : 'counter'
+    )
+  );
   const [chartData, setChartData] = useState<ChartData | null>(null);
   const [metrics, setMetrics] = useState<Metrica[]>([]);
   const [loading, setLoading] = useState(false);
@@ -174,6 +185,7 @@ const ChartCard: React.FC<ChartCardProps> = ({
   prefetchedChartRef.current = prefetchedChart;
 
   const settingsOpen = Boolean(settingsAnchorEl);
+  const timeRangeLabel = chartType === 'counter' ? 'Período de consumo' : 'Intervalo';
 
   // Atualizar tipo de gráfico quando initialTipoGraficoId mudar
   useEffect(() => {
@@ -223,8 +235,8 @@ const ChartCard: React.FC<ChartCardProps> = ({
       let data: ChartData;
 
       switch (chartType) {
-        case 'line':
-          data = await ChartService.getLineChartData(equipamentoId, selectedMetric, timeRange);
+        case 'counter':
+          data = await ChartService.getCounterChartData(equipamentoId, selectedMetric, timeRange);
           break;
         case 'doughnut':
           data = await ChartService.getDoughnutChartData(equipamentoId, selectedMetric);
@@ -299,6 +311,22 @@ const ChartCard: React.FC<ChartCardProps> = ({
   const renderChart = () => {
     if (!chartData) return null;
 
+    if (chartType === 'counter') {
+      // Dados de outro tipo ainda no state durante a troca (ex.: barras não traz currentValue)
+      if (chartData.metadata.currentValue == null) return null;
+      return (
+        <OdometerCounter
+          value={chartData.metadata.currentValue}
+          unidade={chartData.metadata.metrica.unidade}
+          metricaNome={chartData.metadata.metrica.nome}
+          periodDelta={chartData.metadata.periodDelta}
+          timeRange={chartData.metadata.timeRange ?? timeRange}
+          lastReadingAt={chartData.metadata.lastReadingAt}
+          size={fullscreenOpen ? 'large' : 'compact'}
+        />
+      );
+    }
+
     // Aplicar estilizações aos datasets baseado no tipo de gráfico
     const styledChartData = {
       ...chartData,
@@ -306,13 +334,6 @@ const ChartCard: React.FC<ChartCardProps> = ({
         const baseDataset = { ...dataset };
 
         switch (chartType) {
-          case 'line':
-            return {
-              ...baseDataset,
-              borderColor: '#1FB6D5',
-              backgroundColor: 'rgba(31, 182, 213, 0.3)',
-              borderWidth: 2,
-            };
           case 'bar':
             return {
               ...baseDataset,
@@ -360,8 +381,8 @@ const ChartCard: React.FC<ChartCardProps> = ({
       chartOptions.cutout = '75%'; // Aumenta o buraco interno, deixando o anel mais fino
     }
 
-    // Configurar eixo Y para gráficos de linha e barra usando valor_maximo e valor_minimo
-    if ((chartType === 'line' || chartType === 'bar') && chartData.metadata.maxValue !== undefined && chartData.metadata.minValue !== undefined) {
+    // Configurar eixo Y para gráfico de barras usando valor_maximo e valor_minimo
+    if (chartType === 'bar' && chartData.metadata.maxValue !== undefined && chartData.metadata.minValue !== undefined) {
       chartOptions.scales = {
         y: {
           min: chartData.metadata.minValue,
@@ -376,7 +397,7 @@ const ChartCard: React.FC<ChartCardProps> = ({
           },
         },
       };
-    } else if ((chartType === 'line' || chartType === 'bar')) {
+    } else if (chartType === 'bar') {
       // Mesmo sem valor_maximo e valor_minimo, ocultar timestamp quando não estiver em tela cheia
       chartOptions.scales = {
         x: {
@@ -388,8 +409,6 @@ const ChartCard: React.FC<ChartCardProps> = ({
     }
 
     switch (chartType) {
-      case 'line':
-        return <Line data={styledChartData} options={chartOptions} />;
       case 'doughnut':
         return <Doughnut data={styledChartData} options={chartOptions} />;
       case 'bar':
@@ -544,7 +563,7 @@ const ChartCard: React.FC<ChartCardProps> = ({
                   }
                 }}
               >
-                <MenuItem value="line">Linha</MenuItem>
+                <MenuItem value="counter">Contador</MenuItem>
                 <MenuItem value="doughnut">Rosca</MenuItem>
                 <MenuItem value="bar">Barras</MenuItem>
               </Select>
@@ -568,10 +587,10 @@ const ChartCard: React.FC<ChartCardProps> = ({
 
             {chartType !== 'doughnut' && (
               <FormControl size="small" fullWidth>
-                <InputLabel>Intervalo</InputLabel>
+                <InputLabel>{timeRangeLabel}</InputLabel>
                 <Select
                   value={timeRange}
-                  label="Intervalo"
+                  label={timeRangeLabel}
                   onChange={async (e) => {
                     const newTimeRange = e.target.value as TimeRange;
                     const previousTimeRange = timeRange;
@@ -786,7 +805,7 @@ const ChartCard: React.FC<ChartCardProps> = ({
                                       },
                                   }}
                               >
-                                  <MenuItem value="line" sx={{ borderRadius: 0 }}>Linha</MenuItem>
+                                  <MenuItem value="counter" sx={{ borderRadius: 0 }}>Contador</MenuItem>
                                   <MenuItem value="doughnut" sx={{ borderRadius: 0 }}>Rosca</MenuItem>
                                   <MenuItem value="bar" sx={{ borderRadius: 0 }}>Barras</MenuItem>
                               </Select>
@@ -830,11 +849,11 @@ const ChartCard: React.FC<ChartCardProps> = ({
                           </FormControl>
 
                           {chartType !== 'doughnut' && (
-                              <FormControl size="small" sx={{ minWidth: 120}}>
-                                  <InputLabel>Intervalo</InputLabel>
+                              <FormControl size="small" sx={{ minWidth: 160}}>
+                                  <InputLabel>{timeRangeLabel}</InputLabel>
                                   <Select
                                       value={timeRange}
-                                      label="Intervalo"
+                                      label={timeRangeLabel}
                                   onChange={async (e) => {
                                     const newTimeRange = e.target.value as TimeRange;
                                     const previousTimeRange = timeRange;

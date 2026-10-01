@@ -1,6 +1,6 @@
 export type TimeRange = '5min' | '15min' | '30min' | '1h' | '6h' | '24h' | '7d';
 
-export type ChartType = 'line' | 'doughnut' | 'bar';
+export type ChartType = 'counter' | 'doughnut' | 'bar';
 
 export interface ChartDataset {
   label: string;
@@ -24,6 +24,9 @@ export interface ChartData {
     currentValue?: number;
     maxValue?: number;
     minValue?: number;
+    periodStartValue?: number | null;
+    periodDelta?: number | null;
+    lastReadingAt?: string | null;
   };
 }
 
