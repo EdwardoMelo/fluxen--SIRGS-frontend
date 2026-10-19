@@ -198,7 +198,7 @@ const OdometerCounter: React.FC<OdometerCounterProps> = ({
           )}
           <Typography
             component="span"
-            sx={{ fontSize: isLarge ? '0.95rem' : '0.68rem', fontWeight: 600, color: 'inherit', lineHeight: 1.3 }}
+            sx={{ fontSize: isLarge ? '20px' : '14px', fontWeight: 600, color: 'inherit', lineHeight: 1.3 }}
           >
             {hasDelta ? `+${numberFormatter.format(periodDelta)} ${unidade}` : 'Sem consumo'}
             {periodLabel && (
