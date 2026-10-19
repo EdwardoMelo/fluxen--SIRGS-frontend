@@ -99,9 +99,28 @@
   }
 
   .landing-root {
+    /* Sticky header offset for in-page #anchor smooth scroll (tall logo + padding). */
+    --landing-header-offset: 8.25rem;
     font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  @media (min-width: 768px) {
+    .landing-root {
+      --landing-header-offset: 8.75rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .landing-root {
+      --landing-header-offset: 9.25rem;
+    }
+  }
+
+  /* Keep section titles visible below the sticky navbar on hash navigation. */
+  .landing-root section[id] {
+    scroll-margin-top: var(--landing-header-offset);
   }
 }
 
