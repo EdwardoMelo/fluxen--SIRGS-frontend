@@ -21,6 +21,7 @@ import {
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { differenceInCalendarDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import ReportService from '../../services/reportService';
 import MetricaService from '../../services/metricaService';
@@ -30,6 +31,29 @@ import type { RootState } from '../../redux/store';
 import type { Metrica } from '../../types/Metrica';
 
 const PDF_MAX_COLUMNS = 8;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function buildAnchoredDateRange(start: Date, end: Date, now: Date) {
+  const calendarDays = differenceInCalendarDays(end, start);
+  if (calendarDays < 0) {
+    return { startDate: start, endDate: end, daysDiff: calendarDays };
+  }
+
+  const anchoredEnd = new Date(
+    end.getFullYear(),
+    end.getMonth(),
+    end.getDate(),
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+    now.getMilliseconds()
+  );
+  const effectiveEnd = anchoredEnd > now ? new Date(now.getTime()) : anchoredEnd;
+  const days = Math.max(calendarDays, 1);
+  const effectiveStart = new Date(effectiveEnd.getTime() - days * MS_PER_DAY);
+
+  return { startDate: effectiveStart, endDate: effectiveEnd, daysDiff: days };
+}
 
 interface ExportReportDialogProps {
   open: boolean;
@@ -58,6 +82,10 @@ const ExportReportDialog: React.FC<ExportReportDialogProps> = ({
 
   useEffect(() => {
     if (!open) return;
+
+    const now = new Date();
+    setStartDate(new Date(now.getTime() - 7 * MS_PER_DAY));
+    setEndDate(now);
 
     const fetchMetrics = async () => {
       setLoadingMetrics(true);
@@ -107,19 +135,19 @@ const ExportReportDialog: React.FC<ExportReportDialogProps> = ({
       return;
     }
 
-    if (startDate > endDate) {
+    const {
+      startDate: anchoredStart,
+      endDate: anchoredEnd,
+      daysDiff,
+    } = buildAnchoredDateRange(startDate, endDate, new Date());
+
+    if (daysDiff < 0) {
       setError('Data inicial deve ser anterior à data final');
       return;
     }
 
-    const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
     if (daysDiff > 30) {
       setError('Intervalo máximo permitido é de 30 dias');
-      return;
-    }
-
-    if (daysDiff < 0) {
-      setError('Intervalo inválido');
       return;
     }
 
@@ -143,8 +171,8 @@ const ExportReportDialog: React.FC<ExportReportDialogProps> = ({
 
     try {
       const response = await ReportService.requestReport(equipamentoId, {
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
+        startDate: anchoredStart.toISOString(),
+        endDate: anchoredEnd.toISOString(),
         format,
         email: email || undefined,
         ...(format === 'pdf' ? { metricIds: selectedMetricIds } : {}),
