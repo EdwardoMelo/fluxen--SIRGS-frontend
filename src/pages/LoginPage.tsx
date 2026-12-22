@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Button, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, TextField, Typography } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import { login } from '../redux/slices/userSlice';
 import { setFeedback } from '../redux/slices/feedBackSlice';
@@ -11,6 +11,7 @@ import logo from '../assets/logo.png';
 const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { isLoggedIn, user, isAuthChecking } = useSelector((state: RootState) => state.user);
@@ -23,6 +24,7 @@ const LoginPage: React.FC = () => {
   }, [isAuthChecking, isLoggedIn, user, navigate]);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     try{ 
       const { token, user} = await AuthService.login({ email, password });
       console.log('user: ', user)
@@ -33,19 +35,19 @@ const LoginPage: React.FC = () => {
       dispatch(setFeedback({ message: 'Login realizado com sucesso', type: 'success'}));
       navigate('/');
     } catch (e: any) {
+      const backendMessage = e?.response?.data?.message;
+      let message: string;
       // Se for erro 401, exibir a mensagem do backend
-      if (e?.response?.status === 401 && e?.response?.data?.message) {
-        dispatch(setFeedback({ 
-          message: e.response.data.message,
-          type: 'error'
-        }))
+      if (e?.response?.status === 401) {
+        message = !backendMessage || backendMessage === 'Invalid credentials'
+          ? 'Email ou senha incorretos'
+          : backendMessage;
       } else {
         // Para outros erros, exibir mensagem genérica
-        dispatch(setFeedback({
-          message: `Erro ao fazer login: ${e?.response?.data?.message || e?.message || e}`,
-          type: 'error'
-        }))
+        message = `Erro ao fazer login: ${backendMessage || e?.message || e}`;
       }
+      setError(message);
+      dispatch(setFeedback({ message, type: 'error' }));
     }
   };
 
@@ -100,6 +102,11 @@ const LoginPage: React.FC = () => {
           Faça login para continuar
         </Typography>
         <Box component="form" onSubmit={handleSubmit}>
+          {error && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {error}
+            </Alert>
+          )}
           <TextField
             label="Email"
             variant="outlined"
